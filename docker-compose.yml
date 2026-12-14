@@ -1,0 +1,68 @@
+name: novapay
+
+# Phase 0 scope only (section 21): Postgres plus the two API services. Redis, Redpanda and the
+# observability stack are added in later phases, once the features that use them are actually built.
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - internal
+
+  migrator:
+    build:
+      context: .
+      dockerfile: platform/src/Platform.Migrator/Dockerfile
+    environment:
+      LEDGER_CONNECTION_STRING: ${LEDGER_CONNECTION_STRING_MIGRATOR}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+
+  platform:
+    build:
+      context: .
+      dockerfile: platform/Dockerfile
+    environment:
+      LEDGER_CONNECTION_STRING: ${LEDGER_CONNECTION_STRING_APP}
+    ports:
+      - "18080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
+  novawallet:
+    build:
+      context: .
+      dockerfile: products/novawallet/Dockerfile
+    environment:
+      PLATFORM_BASE_URL: ${PLATFORM_BASE_URL}
+    ports:
+      - "18081:8081"
+    depends_on:
+      platform:
+        condition: service_healthy
+    networks:
+      - internal
+
+volumes:
+  postgres_data:
+
+networks:
+  internal:
