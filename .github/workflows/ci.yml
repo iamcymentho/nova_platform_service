@@ -1,0 +1,158 @@
+name: CI
+
+# Section 15.1: runs on every pull request. Phase 0 scope - Redis/Redpanda steps are added once
+# the features that need them exist (see docker-compose.yml's own note on the same point).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Restore
+        run: dotnet restore NovaPay.slnx
+
+      - name: Build (warnings as errors)
+        run: dotnet build NovaPay.slnx --no-restore -warnaserror
+
+      - name: Format check
+        run: dotnet format NovaPay.slnx --verify-no-changes --no-restore
+
+      - name: Unit tests
+        run: dotnet test platform/tests/Platform.UnitTests/Platform.UnitTests.csproj --no-build --logger "console;verbosity=normal"
+
+      # Docker is preinstalled on ubuntu-latest runners, so Testcontainers can start a real
+      # Postgres container here the same way it does on a dev machine (section 16: "Tests use
+      # real PostgreSQL. No in-memory database for the money path.").
+      - name: Integration tests (real Postgres via Testcontainers)
+        run: dotnet test platform/tests/Platform.IntegrationTests/Platform.IntegrationTests.csproj --no-build --logger "console;verbosity=normal"
+
+      - name: Concurrency and idempotency tests
+        run: dotnet test platform/tests/Platform.ConcurrencyTests/Platform.ConcurrencyTests.csproj --no-build --logger "console;verbosity=normal"
+
+      - name: Dependency vulnerability scan
+        run: |
+          set -euo pipefail
+          report="$(dotnet list NovaPay.slnx package --vulnerable --include-transitive)"
+          echo "$report"
+          if echo "$report" | grep -Eiq 'High|Critical'; then
+            echo "High or critical severity vulnerable package found - failing the build." >&2
+            exit 1
+          fi
+
+  codeql:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: csharp
+      - name: Build for CodeQL
+        run: dotnet build NovaPay.slnx
+      - uses: github/codeql-action/analyze@v3
+
+  docker-images:
+    runs-on: ubuntu-latest
+    needs: build-and-test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build platform image
+        run: docker build -f platform/Dockerfile -t novapay-platform:ci .
+      - name: Build migrator image
+        run: docker build -f platform/src/Platform.Migrator/Dockerfile -t novapay-migrator:ci .
+      - name: Build novawallet image
+        run: docker build -f products/novawallet/Dockerfile -t novapay-novawallet:ci .
+
+      - name: Scan platform image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: novapay-platform:ci
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - name: Scan migrator image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: novapay-migrator:ci
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - name: Scan novawallet image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: novapay-novawallet:ci
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+      - name: Generate SBOM (platform)
+        uses: anchore/sbom-action@v0
+        with:
+          image: novapay-platform:ci
+          artifact-name: sbom-platform.spdx.json
+      - name: Generate SBOM (novawallet)
+        uses: anchore/sbom-action@v0
+        with:
+          image: novapay-novawallet:ci
+          artifact-name: sbom-novawallet.spdx.json
+
+  smoke:
+    runs-on: ubuntu-latest
+    needs: docker-images
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write .env from example
+        run: cp .env.example .env
+
+      - name: Start the full stack
+        run: docker compose up --build -d
+
+      - name: Wait for both services to report healthy
+        run: |
+          for i in $(seq 1 30); do
+            platform_status="$(docker inspect --format '{{.State.Health.Status}}' novapay-platform-1 2>/dev/null || echo starting)"
+            wallet_status="$(docker inspect --format '{{.State.Health.Status}}' novapay-novawallet-1 2>/dev/null || echo starting)"
+            if [ "$platform_status" = "healthy" ] && [ "$wallet_status" = "healthy" ]; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Services did not become healthy in time" >&2
+          docker compose logs
+          exit 1
+
+      - name: Run smoke test
+        env:
+          PLATFORM_URL: http://localhost:18080
+          NOVAWALLET_URL: http://localhost:18081
+        run: bash scripts/smoke.sh
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
