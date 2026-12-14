@@ -67,12 +67,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "9.0.x"
-      - uses: github/codeql-action/init@v3
+      - uses: github/codeql-action/init@v4
         with:
           languages: csharp
       - name: Build for CodeQL
         run: dotnet build NovaPay.slnx
-      - uses: github/codeql-action/analyze@v3
+      - uses: github/codeql-action/analyze@v4
 
   docker-images:
     runs-on: ubuntu-latest
@@ -88,19 +88,19 @@ jobs:
         run: docker build -f products/novawallet/Dockerfile -t novapay-novawallet:ci .
 
       - name: Scan platform image with Trivy
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: novapay-platform:ci
           severity: HIGH,CRITICAL
           exit-code: "1"
       - name: Scan migrator image with Trivy
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: novapay-migrator:ci
           severity: HIGH,CRITICAL
           exit-code: "1"
       - name: Scan novawallet image with Trivy
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: novapay-novawallet:ci
           severity: HIGH,CRITICAL
