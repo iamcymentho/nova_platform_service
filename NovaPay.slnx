@@ -1,0 +1,27 @@
+<Solution>
+  <Folder Name="/platform/" />
+  <Folder Name="/platform/src/">
+    <Project Path="platform/src/Platform.Api/Platform.Api.csproj" />
+    <Project Path="platform/src/Platform.Application/Platform.Application.csproj" />
+    <Project Path="platform/src/Platform.Domain/Platform.Domain.csproj" />
+    <Project Path="platform/src/Platform.Infrastructure/Platform.Infrastructure.csproj" />
+    <Project Path="platform/src/Platform.Migrator/Platform.Migrator.csproj" />
+    <Project Path="platform/src/Platform.Shared/Platform.Shared.csproj" />
+  </Folder>
+  <Folder Name="/platform/tests/">
+    <Project Path="platform/tests/Platform.ConcurrencyTests/Platform.ConcurrencyTests.csproj" />
+    <Project Path="platform/tests/Platform.IntegrationTests/Platform.IntegrationTests.csproj" />
+    <Project Path="platform/tests/Platform.UnitTests/Platform.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/products/" />
+  <Folder Name="/products/novawallet/" />
+  <Folder Name="/products/novawallet/src/">
+    <Project Path="products/novawallet/src/NovaWallet.Api/NovaWallet.Api.csproj" />
+    <Project Path="products/novawallet/src/NovaWallet.Application/NovaWallet.Application.csproj" />
+    <Project Path="products/novawallet/src/NovaWallet.Infrastructure/NovaWallet.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/products/novawallet/tests/">
+    <Project Path="products/novawallet/tests/NovaWallet.IntegrationTests/NovaWallet.IntegrationTests.csproj" />
+    <Project Path="products/novawallet/tests/NovaWallet.UnitTests/NovaWallet.UnitTests.csproj" />
+  </Folder>
+</Solution>
