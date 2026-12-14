@@ -15,6 +15,7 @@ RUN dotnet publish platform/src/Platform.Migrator/Platform.Migrator.csproj -c Re
 FROM mcr.microsoft.com/dotnet/runtime:9.0-noble AS runtime
 WORKDIR /app
 
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 1001 novapay && useradd --system --uid 1001 --gid 1001 --no-create-home novapay
 COPY --from=build /app .
 COPY infra/postgres/grants.sql /app/grants.sql

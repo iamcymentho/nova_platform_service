@@ -13,7 +13,7 @@ RUN dotnet publish products/novawallet/src/NovaWallet.Api/NovaWallet.Api.csproj 
 FROM mcr.microsoft.com/dotnet/aspnet:9.0-noble AS runtime
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 1001 novapay && useradd --system --uid 1001 --gid 1001 --no-create-home novapay
 COPY --from=build /app .
